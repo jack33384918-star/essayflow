@@ -763,24 +763,45 @@
   }
 
   function renderDataModal() {
+    var cfg = EssayFlow.Store.getCloudConfig();
+    var lastSync = cfg.lastSyncAt
+      ? new Date(cfg.lastSyncAt).toLocaleString('zh-CN', { hour12: false })
+      : '尚未同步';
     var body =
-      '<p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">所有背诵进度、自定义范文、生词本、金句与默写成绩均保存在浏览器本地（localStorage）。你可以随时导出 JSON 备份文件，或在其他设备导入恢复。</p>' +
-      '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
-        '<button data-action="export-json" class="p-4 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-left space-y-1">' +
-          '<div class="text-sm font-bold text-slate-900 dark:text-white">⬇ 导出备份文件 (.json)</div>' +
-          '<div class="text-xs text-slate-500">下载当前全部学习记录与自定义作文</div>' +
-        '</button>' +
-        '<label class="p-4 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-left space-y-1 cursor-pointer">' +
-          '<div class="text-sm font-bold text-slate-900 dark:text-white">⬆ 导入备份文件 (.json)</div>' +
-          '<div class="text-xs text-slate-500">选择此前导出的 JSON 备份恢复数据</div>' +
-          '<input id="input-import-json" type="file" accept=".json,application/json" class="hidden"/>' +
-        '</label>' +
+      '<div class="p-4 rounded-2xl bg-brand-50/70 dark:bg-brand-900/20 border border-brand-200 dark:border-brand-800 space-y-3">' +
+        '<div class="flex items-center justify-between gap-2">' +
+          '<div class="text-sm font-bold text-slate-900 dark:text-white">☁️ GitHub 免费云同步（跨设备）</div>' +
+          '<a href="https://github.com/settings/tokens/new?scopes=gist&description=EssayFlow%20Sync" target="_blank" rel="noopener" class="text-xs text-brand-600 dark:text-brand-400 underline font-medium">一键生成 Token →</a>' +
+        '</div>' +
+        '<p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">使用你的 GitHub 私有 Gist 存储数据（仅自己可见）。填入勾选了 <code class="font-mono">gist</code> 权限的 Token，换设备时填入同一个 Token 点「拉取」即可自动找回全部范文与进度。</p>' +
+        '<input id="input-cloud-token" type="password" value="' + esc(cfg.token || '') + '" placeholder="粘贴 GitHub Token（ghp_...）仅保存在本机浏览器" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-mono"/>' +
+        '<div class="flex flex-wrap items-center justify-between gap-2">' +
+          '<span id="cloud-sync-status" class="text-[11px] text-slate-500 dark:text-slate-400">上次同步：' + esc(lastSync) + '</span>' +
+          '<div class="flex items-center gap-2">' +
+            '<button data-action="cloud-pull" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-brand-400">⬇ 从云端拉取</button>' +
+            '<button data-action="cloud-push" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white">⬆ 上传到云端</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="space-y-2">' +
+        '<div class="text-xs font-semibold text-slate-500 dark:text-slate-400">本地文件备份</div>' +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
+          '<button data-action="export-json" class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-left space-y-1">' +
+            '<div class="text-sm font-bold text-slate-900 dark:text-white">⬇ 导出备份 (.json)</div>' +
+            '<div class="text-xs text-slate-500">下载全部学习记录与自定义作文</div>' +
+          '</button>' +
+          '<label class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-left space-y-1 cursor-pointer">' +
+            '<div class="text-sm font-bold text-slate-900 dark:text-white">⬆ 导入备份 (.json)</div>' +
+            '<div class="text-xs text-slate-500">从本地 JSON 备份恢复数据</div>' +
+            '<input id="input-import-json" type="file" accept=".json,application/json" class="hidden"/>' +
+          '</label>' +
+        '</div>' +
       '</div>' +
       '<div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">' +
         '<span class="text-xs text-slate-400">需要重新开始？</span>' +
         '<button data-action="reset-all-data" class="px-3 py-1.5 rounded-lg text-xs text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/20 font-medium">重置所有本地数据</button>' +
       '</div>';
-    return modalFrame('学习数据备份与迁移', body, '<button data-action="close-modal" class="px-4 py-2 rounded-xl text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">关闭</button>');
+    return modalFrame('云同步与数据备份', body, '<button data-action="close-modal" class="px-4 py-2 rounded-xl text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">关闭</button>');
   }
 
   function renderVocabModal(vocab, essay) {

@@ -381,6 +381,35 @@
         URL.revokeObjectURL(url);
         showToast('备份文件已开始下载', 'success');
         break;
+      case 'cloud-push':
+        var pushInp = $('input-cloud-token');
+        var pushToken = pushInp ? pushInp.value : '';
+        var pushSt = $('cloud-sync-status');
+        if (pushSt) pushSt.textContent = '正在上传到 GitHub 云端...';
+        Store.syncPushToGist(pushToken).then(function () {
+          showToast('已成功上传同步到 GitHub 云端！', 'success');
+          openModal(Views.renderDataModal());
+        }).catch(function (err) {
+          if (pushSt) pushSt.textContent = '上传失败：' + (err.message || '网络错误');
+          showToast(err.message || '云端上传失败', 'error');
+        });
+        break;
+      case 'cloud-pull':
+        var pullInp = $('input-cloud-token');
+        var pullToken = pullInp ? pullInp.value : '';
+        var pullSt = $('cloud-sync-status');
+        if (pullSt) pullSt.textContent = '正在从 GitHub 云端拉取...';
+        Store.syncPullFromGist(pullToken).then(function () {
+          ctx.study.revealed = {};
+          ctx.dictation.clozeExercise = null;
+          showToast('云端数据拉取成功！页面已更新', 'success');
+          openModal(Views.renderDataModal());
+          renderApp();
+        }).catch(function (err) {
+          if (pullSt) pullSt.textContent = '拉取失败：' + (err.message || '网络错误');
+          showToast(err.message || '云端拉取失败', 'error');
+        });
+        break;
       case 'reset-all-data':
         if (confirm('确定清空所有本地背诵进度、生词与自定义作文吗？此操作不可撤销。')) {
           Store.resetAll();

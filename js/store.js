@@ -589,6 +589,113 @@
     return isDark ? 'dark' : 'light';
   }
 
+  var CLOUD_KEY = 'essayflow_cloud_sync_v1';
+  var GIST_FILENAME = 'essayflow-sync.json';
+
+  function getCloudConfig() {
+    try {
+      var raw = global.localStorage.getItem(CLOUD_KEY);
+      if (raw) return Object.assign({ token: '', gistId: '', lastSyncAt: null }, JSON.parse(raw));
+    } catch (e) {}
+    return { token: '', gistId: '', lastSyncAt: null };
+  }
+
+  function saveCloudConfig(patch) {
+    var cfg = Object.assign(getCloudConfig(), patch || {});
+    try { global.localStorage.setItem(CLOUD_KEY, JSON.stringify(cfg)); } catch (e) {}
+    return cfg;
+  }
+
+  function gistHeaders(token) {
+    return {
+      'Accept': 'application/vnd.github+json',
+      'Authorization': 'Bearer ' + token.trim(),
+      'Content-Type': 'application/json'
+    };
+  }
+
+  function findExistingSyncGist(token) {
+    return fetch('https://api.github.com/gists?per_page=50', { headers: gistHeaders(token) })
+      .then(function (r) {
+        if (r.status === 401) throw new Error('Token 无效或已过期，请重新生成勾选 gist 权限的 Token');
+        if (!r.ok) throw new Error('连接 GitHub 失败 (HTTP ' + r.status + ')');
+        return r.json();
+      })
+      .then(function (list) {
+        if (!Array.isArray(list)) return null;
+        for (var i = 0; i < list.length; i++) {
+          if (list[i].files && list[i].files[GIST_FILENAME]) return list[i];
+        }
+        return null;
+      });
+  }
+
+  function syncPushToGist(tokenOverride) {
+    var cfg = getCloudConfig();
+    var token = (tokenOverride != null ? tokenOverride : cfg.token || '').trim();
+    if (!token) return Promise.reject(new Error('请先填写 GitHub Token'));
+    saveCloudConfig({ token: token });
+
+    var filesPayload = {};
+    filesPayload[GIST_FILENAME] = { content: exportJSON() };
+
+    var findId = cfg.gistId
+      ? Promise.resolve(cfg.gistId)
+      : findExistingSyncGist(token).then(function (g) { return g ? g.id : ''; });
+
+    return findId.then(function (gid) {
+      var url = gid ? ('https://api.github.com/gists/' + gid) : 'https://api.github.com/gists';
+      var method = gid ? 'PATCH' : 'POST';
+      var body = gid
+        ? { files: filesPayload }
+        : { description: 'EssayFlow 墨韵写作云同步数据', public: false, files: filesPayload };
+      return fetch(url, { method: method, headers: gistHeaders(token), body: JSON.stringify(body) });
+    }).then(function (r) {
+      if (r.status === 401) throw new Error('Token 无效或缺少 gist 权限');
+      if (r.status === 404) {
+        saveCloudConfig({ gistId: '' });
+        throw new Error('原云端记录已删除，请再点一次「上传到云端」重新创建');
+      }
+      if (!r.ok) throw new Error('上传失败 (HTTP ' + r.status + ')');
+      return r.json();
+    }).then(function (data) {
+      return saveCloudConfig({ gistId: data.id, lastSyncAt: Date.now() });
+    });
+  }
+
+  function syncPullFromGist(tokenOverride) {
+    var cfg = getCloudConfig();
+    var token = (tokenOverride != null ? tokenOverride : cfg.token || '').trim();
+    if (!token) return Promise.reject(new Error('请先填写 GitHub Token'));
+    saveCloudConfig({ token: token });
+
+    var getGist = cfg.gistId
+      ? fetch('https://api.github.com/gists/' + cfg.gistId, { headers: gistHeaders(token) }).then(function (r) {
+          if (r.status === 404) return findExistingSyncGist(token);
+          if (r.status === 401) throw new Error('Token 无效或已过期');
+          if (!r.ok) throw new Error('拉取失败 (HTTP ' + r.status + ')');
+          return r.json();
+        })
+      : findExistingSyncGist(token).then(function (g) {
+          if (!g) return null;
+          return fetch('https://api.github.com/gists/' + g.id, { headers: gistHeaders(token) }).then(function (r) { return r.json(); });
+        });
+
+    return getGist.then(function (gist) {
+      if (!gist || !gist.files || !gist.files[GIST_FILENAME]) {
+        throw new Error('云端尚无同步记录，请先在旧设备点击「上传到云端」');
+      }
+      var fileObj = gist.files[GIST_FILENAME];
+      var contentPromise = (fileObj.truncated && fileObj.raw_url)
+        ? fetch(fileObj.raw_url).then(function (r) { return r.text(); })
+        : Promise.resolve(fileObj.content);
+      return contentPromise.then(function (text) {
+        importJSON(text);
+        return saveCloudConfig({ gistId: gist.id, lastSyncAt: Date.now() });
+      });
+    });
+  }
+
   EssayFlow.Store = {
     load: load,
     getState: getState,
@@ -628,6 +735,10 @@
     updateSettings: updateSettings,
     exportJSON: exportJSON,
     importJSON: importJSON,
+    getCloudConfig: getCloudConfig,
+    saveCloudConfig: saveCloudConfig,
+    syncPushToGist: syncPushToGist,
+    syncPullFromGist: syncPullFromGist,
     resetAll: resetAll,
     getTheme: getTheme,
     toggleTheme: toggleTheme
