@@ -775,6 +775,10 @@
         '</div>' +
         '<p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">使用你的 GitHub 私有 Gist 存储数据（仅自己可见）。填入勾选了 <code class="font-mono">gist</code> 权限的 Token，换设备时填入同一个 Token 点「拉取」即可自动找回全部范文与进度。</p>' +
         '<input id="input-cloud-token" type="password" value="' + esc(cfg.token || '') + '" placeholder="粘贴 GitHub Token（ghp_...）仅保存在本机浏览器" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-mono"/>' +
+        '<label class="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200 cursor-pointer">' +
+          '<input id="toggle-cloud-autosync" type="checkbox"' + (cfg.autoSync !== false ? ' checked' : '') + ' class="accent-brand-600"/>' +
+          '<span>开启全自动同步（打开网页自动拉取最新数据，修改后自动后台上传）</span>' +
+        '</label>' +
         '<div class="flex flex-wrap items-center justify-between gap-2">' +
           '<span id="cloud-sync-status" class="text-[11px] text-slate-500 dark:text-slate-400">上次同步：' + esc(lastSync) + '</span>' +
           '<div class="flex items-center gap-2">' +

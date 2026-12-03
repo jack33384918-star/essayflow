@@ -146,7 +146,25 @@
     }
   }
 
+  var isImportingFromCloud = false;
+  var autoPushTimer = null;
+
+  function scheduleAutoPush() {
+    var cfg = getCloudConfig();
+    if (!cfg.token || cfg.autoSync === false || isImportingFromCloud) return;
+    if (autoPushTimer) clearTimeout(autoPushTimer);
+    autoPushTimer = setTimeout(function () {
+      autoPushTimer = null;
+      syncPushToGist().catch(function (err) {
+        console.warn('Auto sync push failed:', err);
+      });
+    }, 2500);
+  }
+
   function save(notify) {
+    if (notify !== false && !isImportingFromCloud) {
+      state.updatedAt = Date.now();
+    }
     try {
       global.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) {
@@ -156,6 +174,7 @@
       listeners.forEach(function (fn) {
         try { fn(state); } catch (err) {}
       });
+      scheduleAutoPush();
     }
   }
 
@@ -595,9 +614,9 @@
   function getCloudConfig() {
     try {
       var raw = global.localStorage.getItem(CLOUD_KEY);
-      if (raw) return Object.assign({ token: '', gistId: '', lastSyncAt: null }, JSON.parse(raw));
+      if (raw) return Object.assign({ token: '', gistId: '', lastSyncAt: null, autoSync: true }, JSON.parse(raw));
     } catch (e) {}
-    return { token: '', gistId: '', lastSyncAt: null };
+    return { token: '', gistId: '', lastSyncAt: null, autoSync: true };
   }
 
   function saveCloudConfig(patch) {
@@ -690,8 +709,54 @@
         ? fetch(fileObj.raw_url).then(function (r) { return r.text(); })
         : Promise.resolve(fileObj.content);
       return contentPromise.then(function (text) {
-        importJSON(text);
+        isImportingFromCloud = true;
+        try { importJSON(text); } finally { isImportingFromCloud = false; }
         return saveCloudConfig({ gistId: gist.id, lastSyncAt: Date.now() });
+      });
+    });
+  }
+
+  function syncAutoOnLoad() {
+    var cfg = getCloudConfig();
+    if (!cfg.token || cfg.autoSync === false) {
+      return Promise.resolve({ action: 'skipped' });
+    }
+    var token = cfg.token.trim();
+    var getGist = cfg.gistId
+      ? fetch('https://api.github.com/gists/' + cfg.gistId, { headers: gistHeaders(token) }).then(function (r) {
+          if (r.status === 404) return findExistingSyncGist(token);
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        })
+      : findExistingSyncGist(token).then(function (g) {
+          if (!g) return null;
+          return fetch('https://api.github.com/gists/' + g.id, { headers: gistHeaders(token) }).then(function (r) { return r.json(); });
+        });
+
+    return getGist.then(function (gist) {
+      if (!gist || !gist.files || !gist.files[GIST_FILENAME]) {
+        return syncPushToGist(token).then(function () { return { action: 'pushed' }; });
+      }
+      var fileObj = gist.files[GIST_FILENAME];
+      var contentPromise = (fileObj.truncated && fileObj.raw_url)
+        ? fetch(fileObj.raw_url).then(function (r) { return r.text(); })
+        : Promise.resolve(fileObj.content);
+
+      return contentPromise.then(function (text) {
+        var remote = JSON.parse(text);
+        var remoteTs = (remote && remote.updatedAt) || 0;
+        var localTs = (getState().updatedAt) || 0;
+        if (remoteTs > localTs) {
+          isImportingFromCloud = true;
+          try { importJSON(text); } finally { isImportingFromCloud = false; }
+          saveCloudConfig({ gistId: gist.id, lastSyncAt: Date.now() });
+          return { action: 'pulled' };
+        }
+        if (localTs > remoteTs) {
+          return syncPushToGist(token).then(function () { return { action: 'pushed' }; });
+        }
+        saveCloudConfig({ gistId: gist.id, lastSyncAt: Date.now() });
+        return { action: 'up-to-date' };
       });
     });
   }
@@ -739,6 +804,7 @@
     saveCloudConfig: saveCloudConfig,
     syncPushToGist: syncPushToGist,
     syncPullFromGist: syncPullFromGist,
+    syncAutoOnLoad: syncAutoOnLoad,
     resetAll: resetAll,
     getTheme: getTheme,
     toggleTheme: toggleTheme

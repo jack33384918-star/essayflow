@@ -478,6 +478,9 @@
         TTS.configure({ rate: ctx.study.ttsRate });
       } else if (t.id === 'dictation-essay-select') {
         navigate('dictation', t.value);
+      } else if (t.id === 'toggle-cloud-autosync') {
+        Store.saveCloudConfig({ autoSync: t.checked });
+        showToast(t.checked ? '已开启全自动云同步' : '已关闭全自动云同步（仍可手动上传/拉取）');
       } else if (t.id === 'input-import-json' && t.files && t.files[0]) {
         var reader = new FileReader();
         reader.onload = function () {
@@ -604,6 +607,18 @@
     syncThemeUI();
     bindEvents();
     renderApp();
+
+    // 若已配置 GitHub Token 且开启全自动同步，启动时自动与云端比对并同步最新数据
+    Store.syncAutoOnLoad().then(function (res) {
+      if (res && res.action === 'pulled') {
+        ctx.study.revealed = {};
+        ctx.dictation.clozeExercise = null;
+        renderApp();
+        showToast('已自动从云端同步最新学习数据', 'success');
+      }
+    }).catch(function (err) {
+      console.warn('Auto sync on load skipped:', err);
+    });
 
     // 专注时长统计：页面处于可见状态时每 15 秒记录一次
     setInterval(function () {
